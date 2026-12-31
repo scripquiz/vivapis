@@ -355,6 +355,13 @@ docker image prune -a
 ```
 
 ---
+```bash
+#System (Ubuntu/Debian) updates:
+sudo apt update && sudo apt upgrade -y
+
+#Docker image updates (if you're using containerized services):
+docker system prune -af   # clean up unused images
+
 
 ## Troubleshooting
 
