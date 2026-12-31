@@ -1,99 +1,116 @@
-# New VPS Deployment — Viviliam API test server (fredrick.in)
+# VPS Setup — Viviliam API (test server)
 
 | What | Address |
 |---|---|
 | API | `https://apis.fredrick.in` |
-| Assets (R2 CDN) | `https://cdn.fredrick.in` |
+| Assets (Cloudflare R2) | `https://cdn.fredrick.in` |
 
-This server is a separate test setup. Nothing in the repo changes: `docker-compose.yml` stays the same, and `nginx.conf` is edited on the VPS only (step 5).
-Where `LINUX_VPS_SETUP.md` differs, follow this file. For R2 setup, see `R2_ASSETS.md`.
+Follow the steps in order. Run commands **on the VPS** unless the step says **PC**.
+For the R2 bucket itself, see `R2_ASSETS.md`.
 
 ---
 
-## 0. Before you start (on the PC)
+## Step 1 — Check before you start (PC)
 
-- [ ] Commit and push the `KVM2-R2` branch, so the VPS gets the latest code.
-- [ ] `fredrick.in` shows **Active** in the Cloudflare dashboard.
-- [ ] R2 bucket → Settings → Custom Domains: `cdn.fredrick.in` shows **Active**.
-- [ ] Have the `Notifications` XML files ready to copy.
+- [ ] Latest code is pushed to the `KVM2-R2` branch.
+- [ ] Cloudflare shows `fredrick.in` as **Active**.
+- [ ] R2 bucket → Settings → Custom Domains shows `cdn.fredrick.in` as **Active**.
+- [ ] The `Notifications` XML files are on the PC.
 
-## 1. Create the VPS (Hostinger panel)
+## Step 2 — Create the VPS (Hostinger panel)
 
-- OS: **Ubuntu 24.04**, the plain OS template (no control panel).
-- Add your SSH public key if offered.
-- Note the VPS IP.
+1. OS: **Ubuntu 24.04** (plain, no control panel).
+2. Add your SSH key if asked.
+3. Write down the VPS IP.
 
-## 2. DNS (Cloudflare → fredrick.in → DNS → Records)
+## Step 3 — Point the domain at the VPS (Cloudflare)
 
-Add a record:
+Cloudflare → `fredrick.in` → DNS → Records → **Add record**:
 
-| Type | Name | Content | Proxy status |
+| Type | Name | Content | Proxy |
 |---|---|---|---|
-| A | `apis` | `<VPS_IP>` | **DNS only (grey cloud)** |
+| A | `apis` | `<VPS_IP>` | **DNS only** (grey cloud) |
 
-Grey cloud means traffic goes straight to the VPS, so certbot can issue the certificate.
-Check it from the PC (it should show the VPS IP):
+Check from the **PC** (should print the VPS IP):
 
 ```powershell
 nslookup apis.fredrick.in
 ```
 
-## 3. First login and basic security
+## Step 4 — Log in and secure the server
 
 ```bash
 ssh root@<VPS_IP>
 apt update && apt upgrade -y
 ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw enable
-apt install -y fail2ban
+apt install -y fail2ban certbot
 ```
 
-> Run `ufw allow OpenSSH` before `ufw enable`, or the firewall locks you out.
+> Keep `ufw allow OpenSSH` before `ufw enable`, or you lock yourself out.
 
-## 4. Install Docker
+## Step 5 — Install Docker
 
 ```bash
 curl -fsSL https://get.docker.com | sh
-docker --version && docker compose version
+docker compose version
 ```
 
-## 5. Get the code and set the nginx domain
+## Step 6 — Get the code
 
 ```bash
 cd /opt
 git clone -b KVM2-R2 https://github.com/<your-account>/vivapis.git
-cd vivapis
+cd /opt/vivapis
+```
+
+Set the nginx domain:
+
+```bash
 sed -i -E 's/(server_name ).*;/\1apis.fredrick.in;/; s#/live/[^/]+/#/live/apis.fredrick.in/#' nginx.conf
 grep -nE 'server_name|ssl_certificate' nginx.conf
 ```
 
-The `grep` must show `apis.fredrick.in` on all 4 lines (2x `server_name`, 2x `ssl_certificate`).
-If the repo is private, set up a GitHub deploy key or token before cloning.
+All 4 lines must show `apis.fredrick.in`.
 
-## 6. Folders and settings
+## Step 7 — Create folders and the `.env` file
 
 ```bash
 mkdir -p /opt/apps/Notifications /opt/apps/vivapis-assets
 echo 'ASSETS_CDN_BASE_URL=https://cdn.fredrick.in' > /opt/vivapis/.env
-cat /opt/vivapis/.env
 ```
 
-Copy the Notifications files from the PC (PowerShell):
+Copy the Notifications files from the **PC**:
 
 ```powershell
 scp -r "D:\path\to\Notifications\*" root@<VPS_IP>:/opt/apps/Notifications/
 ```
 
-`/opt/apps/vivapis-assets` stays empty, since assets come from R2.
+(`/opt/apps/vivapis-assets` stays empty — assets come from R2.)
 
-## 7. SSL certificate (before starting nginx, so port 80 is free)
+## Step 8 — Get the SSL certificate
+
+Do this **before** starting the containers (certbot needs port 80 free).
 
 ```bash
-apt install -y certbot
 certbot certonly --standalone -d apis.fredrick.in --agree-tos -m <your-email> --non-interactive
-ls /etc/letsencrypt/live/apis.fredrick.in/     # expect fullchain.pem and privkey.pem
+ls /etc/letsencrypt/live/apis.fredrick.in/
 ```
 
-Automatic renewal also needs port 80, so stop nginx briefly while it runs:
+You should see `fullchain.pem` and `privkey.pem`.
+
+## Step 9 — Start the API
+
+```bash
+cd /opt/vivapis
+docker compose up -d --build
+docker compose ps
+```
+
+Both `vivapis-api` and `vivapis-nginx` should be **Up**. To see logs: `docker compose logs -f api` (Ctrl+C to exit).
+
+## Step 10 — Set up automatic certificate renewal
+
+Renewal needs port 80, so nginx is stopped for a moment while it runs:
 
 ```bash
 cat >> /etc/letsencrypt/renewal/apis.fredrick.in.conf <<'EOF'
@@ -103,40 +120,29 @@ EOF
 certbot renew --dry-run
 ```
 
-## 8. Start
+It should end with **"Congratulations, all simulated renewals succeeded"**.
 
-```bash
-cd /opt/vivapis
-docker compose up -d --build
-docker compose ps               # api and nginx should be "Up"
-docker compose logs -f api      # Ctrl+C to exit
-```
-
-## 9. Test (PowerShell on the PC)
+## Step 11 — Test (PC)
 
 ```powershell
-# HTTPS works and the API answers
-curl.exe -sI https://apis.fredrick.in/
+# 1. API answers over HTTPS
+curl.exe -sI https://apis.fredrick.in/api/notifications
 
-# Expect 302 with location: https://cdn.fredrick.in/assets/voiceover/audo_bibles.json
+# 2. Asset redirects to the CDN (expect 302, location: https://cdn.fredrick.in/assets/...)
 curl.exe -sI https://apis.fredrick.in/assets/voiceover/audo_bibles.json
 
-# Follow the redirect: expect 200 from the CDN
+# 3. Following the redirect works (expect 200 at the end)
 curl.exe -sIL https://apis.fredrick.in/assets/voiceover/audo_bibles.json
 
-# Path traversal is blocked: expect 400
+# 4. Path traversal is blocked (expect 400)
 curl.exe -s -o NUL -w "%{http_code}" "https://apis.fredrick.in/assets/audio/..%2Fappsettings.json"
 ```
 
-## 10. Test with the Android app
+Then, in a **debug build only** of the Android app, set the API URL to `https://apis.fredrick.in` and check audio, images and notifications.
 
-- In a **debug/test build only**, set the app's API base URL to `https://apis.fredrick.in`.
-- Check audio playback and seeking, images, the JSON lists and notifications.
-- Don't release this build.
+---
 
-## 11. Updating the server
-
-nginx.conf has a local edit, so reset it before pulling, then apply it again:
+## Updating the server later
 
 ```bash
 cd /opt/vivapis
@@ -145,3 +151,9 @@ git pull
 sed -i -E 's/(server_name ).*;/\1apis.fredrick.in;/; s#/live/[^/]+/#/live/apis.fredrick.in/#' nginx.conf
 docker compose up -d --build
 ```
+
+| What changed | What to run |
+|---|---|
+| Code, `Dockerfile` or `.csproj` | `docker compose up -d --build` |
+| Only `.env` | `docker compose up -d` |
+| Only `Notifications/*.xml` | nothing — files are read on each request |

@@ -1,14 +1,11 @@
 using Serilog;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using ViviliamAPI.BibleServices;
 
 try
 {
     var builder = WebApplication.CreateBuilder(args);
-   
+
     var environmentName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
     var config = new ConfigurationBuilder()
        .SetBasePath(builder.Environment.ContentRootPath)
@@ -20,8 +17,6 @@ try
     builder.Services.AddDbContext<ViviliamDbContext>(options =>
               options.UseSqlServer(config.GetConnectionString("ViviliamConnection")));
 
-
-    // Add services to the container.
     builder.Services.AddControllers();
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen();
@@ -32,9 +27,8 @@ try
     {
         options.AddPolicy("CorsPolicy",
             builder => builder.WithOrigins("http://localhost:4200", "https://localhost:4200", "https://localhost", "http://viviliam.com", "https://viviliam.com", "http://scripquiz.com", "https://scripquiz.com")
-            .AllowAnyMethod()
-                              .AllowAnyHeader()
-                              .AllowAnyMethod());
+            .AllowAnyHeader()
+            .AllowAnyMethod());
     });
 
     Log.Logger = new LoggerConfiguration().ReadFrom.Configuration(config).CreateLogger();
