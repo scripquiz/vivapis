@@ -2,14 +2,14 @@
 
 The API's `/assets/...` routes (images, audio, voiceover, video) redirect to R2 when
 `Assets:CdnBaseUrl` is set. Bucket keys mirror the API path, so
-`https://apis.viviliam.com/assets/audio/Psalms/1.mp3` → `302` → `https://cdn.viviliam.com/assets/audio/Psalms/1.mp3`.
+`https://apis.fredrick.in/assets/audio/Psalms/1.mp3` → `302` → `https://cdn.fredrick.in/assets/audio/Psalms/1.mp3`.
 
 Leave `CdnBaseUrl` empty to keep serving from `/opt/apps/vivapis-assets` (the local-dev default, and the rollback path).
 
 ## 1. Create the bucket and public domain (Cloudflare dashboard)
 
 1. **R2 → Create bucket**, e.g. `vivapis-assets`.
-2. **Bucket → Settings → Custom Domains → Connect domain** → `cdn.viviliam.com`
+2. **Bucket → Settings → Custom Domains → Connect domain** → `cdn.fredrick.in`
    (the domain must be on Cloudflare DNS). Don't use the `r2.dev` URL in production: it's rate-limited and not cached.
 3. **Bucket → Settings → CORS policy** (needed because the app fetches JSON across origins after the redirect):
    ```json
@@ -24,7 +24,7 @@ Leave `CdnBaseUrl` empty to keep serving from `/opt/apps/vivapis-assets` (the lo
    ```
    `https://localhost` is the Capacitor Android origin, and `:8100` is `ionic serve`. Add your production web origin(s) if the app also runs on the web.
 4. **R2 → Manage API tokens → Create token** with *Object Read & Write* on this bucket only. Note the Access Key ID, Secret, and the account endpoint.
-5. Optional: under **Caching → Cache Rules** for `cdn.viviliam.com`, set a long Edge TTL (assets rarely change).
+5. Optional: under **Caching → Cache Rules** for `cdn.fredrick.in`, set a long Edge TTL (assets rarely change).
 
 ## 2. Upload the files (on the VPS)
 
@@ -45,18 +45,18 @@ Re-run `rclone copy` whenever you add assets.
 
 ```bash
 cd <folder containing docker-compose.yml>
-echo 'ASSETS_CDN_BASE_URL=https://cdn.viviliam.com' >> .env
+echo 'ASSETS_CDN_BASE_URL=https://cdn.fredrick.in' >> .env
 docker compose up -d --build api
 ```
 
 ## 4. Verify
 
 ```bash
-curl -sI https://apis.viviliam.com/assets/voiceover/audo_bibles.json | grep -iE '^(HTTP|location)'
-#   HTTP/2 302 · location: https://cdn.viviliam.com/assets/voiceover/audo_bibles.json
-curl -sI -H 'Range: bytes=0-99' https://cdn.viviliam.com/assets/audio/<some-file>.mp3 | head -1
+curl -sI https://apis.fredrick.in/assets/voiceover/audo_bibles.json | grep -iE '^(HTTP|location)'
+#   HTTP/2 302 · location: https://cdn.fredrick.in/assets/voiceover/audo_bibles.json
+curl -sI -H 'Range: bytes=0-99' https://cdn.fredrick.in/assets/audio/<some-file>.mp3 | head -1
 #   HTTP/2 206
-curl -s -o /dev/null -w '%{http_code}\n' 'https://apis.viviliam.com/assets/audio/..%2Fappsettings.json'
+curl -s -o /dev/null -w '%{http_code}\n' 'https://apis.fredrick.in/assets/audio/..%2Fappsettings.json'
 #   400
 ```
 
@@ -66,5 +66,5 @@ Then test audio playback and images in the Android app.
 
 ## Later (app side)
 
-Once stable, point the Ionic app's asset URLs straight at `https://cdn.viviliam.com/assets/...` to skip the redirect hop.
+Once stable, point the Ionic app's asset URLs straight at `https://cdn.fredrick.in/assets/...` to skip the redirect hop.
 Keep the API redirects so older installed app versions keep working.
