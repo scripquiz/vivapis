@@ -8,6 +8,9 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # R2 public custom domain, e.g. https://cdn.viviliam.com (set in .env next to this file).
+      # Empty = serve assets from the mounted volume below.
+      Assets__CdnBaseUrl: ${ASSETS_CDN_BASE_URL:-}
     volumes:
       - /opt/apps/vivapis-assets:/app/wwwroot/assets:ro
       - /opt/apps/Notifications:/app/Notifications:ro
