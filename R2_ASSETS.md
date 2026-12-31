@@ -14,15 +14,15 @@ Leave `CdnBaseUrl` empty to keep serving from `/opt/apps/vivapis-assets` (the lo
 3. **Bucket → Settings → CORS policy** (needed because the app fetches JSON across origins after the redirect):
    ```json
    [{
-     "AllowedOrigins": ["https://localhost", "http://localhost", "capacitor://localhost",
-                        "http://localhost:8100"],
+     "AllowedOrigins": ["*"],
      "AllowedMethods": ["GET", "HEAD"],
      "AllowedHeaders": ["Range"],
      "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"],
      "MaxAgeSeconds": 86400
    }]
    ```
-   `https://localhost` is the Capacitor Android origin, and `:8100` is `ionic serve`. Add your production web origin(s) if the app also runs on the web.
+   Use `*`, not a list of app origins: after the API's cross-origin redirect the browser sends `Origin: null`, so a list like `https://localhost` never matches. The assets are public anyway.
+   Check it with: `curl -sI -H "Origin: null" https://cdn.fredrick.in/assets/voiceover/audio_bibles.json`. The response must include `Access-Control-Allow-Origin`.
 4. **R2 → Manage API tokens → Create token** with *Object Read & Write* on this bucket only. Note the Access Key ID, Secret, and the account endpoint.
 5. Optional: under **Caching → Cache Rules** for `cdn.fredrick.in`, set a long Edge TTL (assets rarely change).
 
